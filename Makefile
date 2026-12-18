@@ -48,6 +48,7 @@ check-concurrency: ## Build with complete strict concurrency checking.
 	@$(SWIFT) build -Xswiftc -strict-concurrency=complete
 
 check-release-scripts: ## Test release archive checks and Homebrew native-cask generation.
+	@scripts/build/test-clean.sh
 	@scripts/release/test-archive-utils.sh
 	@scripts/release/test-homebrew-cask-update.sh
 
@@ -149,8 +150,10 @@ lint-swift: ## Check Swift formatting.
 
 ##@ Cleanup
 
+clean-dist: export CLEAN_DIST_DIR := $(DIST_DIR)
 clean-dist: ## Remove distribution output.
-	@rm -rf "$(DIST_DIR)"
+	@dist="$$(python3 scripts/build/distribution-path.py "$$CLEAN_DIST_DIR")" || exit 2; \
+		rm -rf "$$dist"
 
 clean: clean-dist ## Remove SwiftPM and distribution output.
 	@$(SWIFT) package clean

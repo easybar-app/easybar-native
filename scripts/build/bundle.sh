@@ -71,10 +71,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
   exit 1
 fi
 
-case "$dist_dir" in
-/*) ;;
-*) dist_dir="$project_root/$dist_dir" ;;
-esac
+dist_dir="$(python3 "$project_root/scripts/build/distribution-path.py" "$dist_dir")"
 
 # Exits with an installation hint when a required executable is unavailable.
 require_command() {
