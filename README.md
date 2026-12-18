@@ -17,6 +17,13 @@ EasyBar Native intentionally provides Lua widgets and the built-in Inbox only. U
 [EasyBar](https://easybar.dev/products/easybar/) when you want the full-width bar and its native
 Spaces, battery, Wi-Fi, calendar, volume, CPU, and other built-ins.
 
+## Manage widgets
+
+Open **Manage Widgets…** from the EasyBar Native menu bar icon. **Active Widgets** lists the
+current top-level widgets and their placement hints. macOS controls their final positions.
+**Built-in Widgets** lets you toggle the Inbox and change its placement hints. Choose **Save**
+to update the configuration and reload it. Use **Open Widgets Folder** to edit local Lua scripts.
+
 ## Requirements
 
 - macOS 14 Sonoma or newer
