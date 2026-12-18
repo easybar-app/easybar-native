@@ -10,9 +10,6 @@ final class NativeStatusItemController: EasyBarSurfaceController {
   /// Shared services used to report frontend lifecycle events.
   private let context: EasyBarSurfaceContext
 
-  /// Observable state that supplies the current top-level widget surfaces.
-  private let presentationModel: EasyBarPresentationModel
-
   /// Native status items keyed by their stable EasyBar widget identifier.
   private var entries: [String: NativeStatusItemEntry] = [:]
 
@@ -28,15 +25,21 @@ final class NativeStatusItemController: EasyBarSurfaceController {
   /// Creates a status-item host for one shared EasyBar presentation context.
   init(context: EasyBarSurfaceContext) {
     self.context = context
-    self.presentationModel = context.presentationModel
   }
 
   /// Starts observing widgets and makes all current status items visible.
   func present() {
     isVisible = true
-    installSubscriptionIfNeeded()
-    reconcile(presentationModel.widgets)
-    setEntriesVisible(true)
+    if widgetSubscription != nil {
+      setEntriesVisible(true)
+      return
+    }
+
+    // Published emits the current snapshot synchronously when the subscription starts.
+    widgetSubscription = context.presentationModel.$widgets
+      .sink { [weak self] widgets in
+        self?.reconcile(widgets)
+      }
   }
 
   /// Hides every status item without discarding its current rendered state.
@@ -47,24 +50,16 @@ final class NativeStatusItemController: EasyBarSurfaceController {
 
   /// Recreates status items so AppKit reevaluates their relative allocation order.
   func reloadLayout() {
-    reconcile(presentationModel.widgets, forceReorder: true)
+    guard widgetSubscription != nil else { return }
+    reconcile(context.presentationModel.widgets, forceReorder: true)
   }
 
   /// Cancels widget observation and removes every owned status item.
   func stop() {
+    isVisible = false
     widgetSubscription?.cancel()
     widgetSubscription = nil
     removeAllStatusItems()
-  }
-
-  /// Subscribes once to shared top-level widget snapshots.
-  private func installSubscriptionIfNeeded() {
-    guard widgetSubscription == nil else { return }
-
-    widgetSubscription = presentationModel.$widgets
-      .sink { [weak self] widgets in
-        self?.reconcile(widgets)
-      }
   }
 
   /// Keeps native status items aligned with the current top-level runtime widgets.
@@ -86,13 +81,13 @@ final class NativeStatusItemController: EasyBarSurfaceController {
       for widget in sorted.reversed() {
         entries[widget.id] = makeEntry(for: widget)
       }
-      setEntriesVisible(isVisible)
       return
     }
 
     for widget in sorted {
       guard let entry = entries[widget.id] else { continue }
-      update(entry: entry, with: widget)
+      entry.hostingView.rootView = widget.makeView()
+      entry.updateLength()
     }
   }
 
@@ -103,6 +98,7 @@ final class NativeStatusItemController: EasyBarSurfaceController {
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     statusItem.autosaveName = "easybar-native.\(widget.id)"
 
+    statusItem.isVisible = isVisible
     let hostingView = NSHostingView(rootView: widget.makeView())
     let entry = NativeStatusItemEntry(statusItem: statusItem, hostingView: hostingView)
 
@@ -125,24 +121,8 @@ final class NativeStatusItemController: EasyBarSurfaceController {
       hostingView.heightAnchor.constraint(lessThanOrEqualTo: button.heightAnchor),
     ])
 
-    update(entry: entry, with: widget)
+    entry.updateLength()
     return entry
-  }
-
-  /// Replaces one hosted view and sizes its status item to the resulting intrinsic width.
-  private func update(
-    entry: NativeStatusItemEntry,
-    with widget: EasyBarPresentationModel.WidgetSurface
-  ) {
-    entry.hostingView.rootView = widget.makeView()
-    entry.hostingView.invalidateIntrinsicContentSize()
-    entry.hostingView.needsLayout = true
-    entry.hostingView.layoutSubtreeIfNeeded()
-
-    let fittingWidth = entry.hostingView.fittingSize.width
-    let minimumWidth = max(18, NSStatusBar.system.thickness)
-    entry.statusItem.length = max(minimumWidth, ceil(fittingWidth) + 4)
-    entry.statusItem.isVisible = isVisible
   }
 
   /// Applies frontend visibility to all currently allocated status items.
